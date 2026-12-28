@@ -6324,6 +6324,21 @@ void SessionImpl::handleAlert(lt::alert *alert)
         case lt::file_rename_failed_alert::alert_type:
             handleFileRenameFailedAlert(static_cast<const lt::file_rename_failed_alert *>(alert));
             break;
+        case lt::read_piece_alert::alert_type:
+        {
+            const auto *piece = static_cast<const lt::read_piece_alert *>(alert);
+            // A seek can cancel a deadline and immediately request the same
+            // piece again before the cancellation alert reaches this queue.
+            if (piece->error == boost::system::errc::operation_canceled)
+                break;
+
+            if (TorrentImpl *torrent = getTorrent(piece->handle); torrent && (torrent->nativeHandle() == piece->handle))
+            {
+                torrent->handleStreamPiece(LT::toUnderlyingType(piece->piece)
+                        , piece->error ? nullptr : piece->buffer.get(), piece->size);
+            }
+            break;
+        }
         case lt::file_completed_alert::alert_type:
             handleFileCompletedAlert(static_cast<const lt::file_completed_alert *>(alert));
             break;

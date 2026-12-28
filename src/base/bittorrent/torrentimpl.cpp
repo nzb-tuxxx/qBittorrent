@@ -2655,6 +2655,70 @@ void TorrentImpl::doRenameFile(const int index, const Path &path, const int fold
     m_nativeHandle.rename_file(nativeIndexes[index], path.toString().toStdString());
 }
 
+bool TorrentImpl::acquireStreamPiece(const int index, const int deadline)
+{
+    if (!m_nativeHandle.is_valid() || isChecking() || (index < 0) || (index >= m_torrentInfo.piecesCount()))
+        return false;
+
+    const lt::piece_index_t piece {index};
+    auto it = m_streamPieces.find(index);
+    if (it == m_streamPieces.end())
+    {
+        const auto priority = m_nativeHandle.piece_priority(piece);
+        if (priority == lt::dont_download)
+            return false;
+
+        it = m_streamPieces.insert(index, StreamPiece {.priority = priority});
+        if (deadline > 0)
+            m_nativeHandle.set_piece_deadline(piece, deadline);
+    }
+    ++it->users;
+    return true;
+}
+
+void TorrentImpl::readStreamPiece(const int index)
+{
+    auto it = m_streamPieces.find(index);
+    if ((it == m_streamPieces.end()) || it->pending)
+        return;
+
+    // Promote a prefetched piece only when a reader needs the actual bytes.
+    it->pending = true;
+    m_nativeHandle.set_piece_deadline(lt::piece_index_t {index}, 0, lt::torrent_handle::alert_when_available);
+}
+
+void TorrentImpl::releaseStreamPiece(const int index)
+{
+    auto it = m_streamPieces.find(index);
+    if ((it == m_streamPieces.end()) || (--it->users > 0))
+        return;
+
+    const auto priority = it->priority;
+    m_streamPieces.erase(it);
+    if (!m_nativeHandle.is_valid())
+        return;
+
+    const lt::piece_index_t piece {index};
+    m_nativeHandle.reset_piece_deadline(piece);
+    // libtorrent drops cancelled time-critical pieces to low priority.
+    if (!m_nativeHandle.have_piece(piece) && (m_nativeHandle.piece_priority(piece) == lt::low_priority))
+        m_nativeHandle.piece_priority(piece, priority);
+}
+
+void TorrentImpl::handleStreamPiece(const int index, const char *data, const int size)
+{
+    auto it = m_streamPieces.find(index);
+    if ((it == m_streamPieces.end()) || !it->pending)
+        return;
+
+    it->pending = false;
+    // The alert's buffer expires on the next pop_alerts(). Share one owned
+    // copy between all readers, including readers stalled on socket writes.
+    const QByteArray bytes = (data && (size == m_torrentInfo.pieceLength(index)))
+            ? QByteArray(data, size) : QByteArray();
+    emit streamPieceReady(index, bytes);
+}
+
 lt::torrent_handle TorrentImpl::nativeHandle() const
 {
     return m_nativeHandle;

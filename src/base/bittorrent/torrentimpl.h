@@ -256,6 +256,11 @@ namespace BitTorrent
         bool needSaveResumeData() const;
 
         // Session interface
+        bool acquireStreamPiece(int index, int deadline) override;
+        void readStreamPiece(int index) override;
+        void releaseStreamPiece(int index) override;
+        void handleStreamPiece(int index, const char *data, int size);
+
         lt::torrent_handle nativeHandle() const;
 
         int fileIndexFromNative(lt::file_index_t nativeFileIndex) const;
@@ -330,6 +335,14 @@ namespace BitTorrent
         QFuture<std::invoke_result_t<Func>> invokeAsync(Func &&func) const;
 
         SessionImpl *const m_session = nullptr;
+        struct StreamPiece
+        {
+            int users = 0;
+            bool pending = false;
+            lt::download_priority_t priority = lt::default_priority;
+        };
+        QHash<int, StreamPiece> m_streamPieces;
+
         lt::torrent_handle m_nativeHandle;
         mutable lt::torrent_status m_nativeStatus;
         TorrentState m_state = TorrentState::Unknown;
