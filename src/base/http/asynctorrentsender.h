@@ -28,6 +28,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QTimer>
@@ -72,6 +73,10 @@ namespace Http
         const int m_fileIndex;
         QAbstractSocket *const m_socket;
         QTimer m_timer;
+        QElapsedTimer m_elapsed;
+        quint64 m_requestId = 0;
+        qint64 m_waitStart = 0;
+        qint64 m_bytesWritten = 0;
         HeaderMap m_headers;
         QByteArray m_head;
         QByteArray m_data;

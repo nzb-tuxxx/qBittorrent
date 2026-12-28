@@ -44,3 +44,22 @@ Checking torrents and excluded files return 409. A 60-second stall returns
 504 before the headers or closes the connection after streaming starts.
 Retry with a new range at the first unread byte. The endpoint never starts,
 stops or removes a torrent and does not change share limits.
+
+### Profiling a seek
+
+Start the test process with `QT_LOGGING_RULES=qbittorrent.stream.info=true`
+and capture stderr. The category is off by default. Each GET with a body
+has a numeric request ID. The trace omits filenames, hashes and credentials.
+
+- `begin` records the file offset, length, piece size and scheduling window.
+- `ready` records time waiting for the current piece in milliseconds,
+  elapsed request time and bytes still queued on the socket. A prefetched
+  piece may have been downloading before this wait began.
+- `first_write` marks the first media bytes queued for transmission.
+- `end` records queued payload bytes, elapsed time and completion. A seek
+  can end the previous request early. Check `error` for stalls or read errors.
+
+Compare the trace with mpv's `--log-file` seek and playback restart events.
+Measure time to the first write separately from time to decode the first
+frame. Use a fresh download for each run and check missing pieces before
+each seek. Compare runs at the same rate limit and peer count.

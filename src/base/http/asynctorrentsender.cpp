@@ -28,10 +28,12 @@
 #include "asynctorrentsender.h"
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 #include <variant>
 
 #include <QAbstractSocket>
+#include <QLoggingCategory>
 
 #include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/torrent.h"
@@ -46,6 +48,8 @@ using namespace Qt::StringLiterals;
 
 namespace
 {
+    Q_LOGGING_CATEGORY(streamLog, "qbittorrent.stream", QtWarningMsg)
+
     constexpr qint64 MAX_BUFFER_SIZE = 1024 * 1024;
     constexpr int WINDOW_BYTES = 4 * 1024 * 1024;
     constexpr int MAX_WINDOW_PIECES = 32;
@@ -136,6 +140,14 @@ void Http::AsyncTorrentSender::run(const Request &request, HeaderMap headers)
     m_end = info.fileOffset(m_fileIndex) + end;
     m_current = static_cast<int>(m_position / m_pieceLength);
     m_windowEnd = m_current;
+    if (streamLog().isInfoEnabled())
+    {
+        static std::atomic<quint64> nextId {0};
+        m_requestId = ++nextId;
+        m_elapsed.start();
+        qCInfo(streamLog) << "begin" << m_requestId << "offset" << start << "length" << (end - start)
+                          << "piece_size" << m_pieceLength << "window" << m_windowSize;
+    }
     requestPiece();
 }
 
@@ -147,6 +159,9 @@ void Http::AsyncTorrentSender::requestPiece()
         sendError(409, u"Conflict"_s);
         return;
     }
+
+    if (m_elapsed.isValid())
+        m_waitStart = m_elapsed.elapsed();
 
     if (m_current == m_windowEnd)
     {
@@ -185,6 +200,13 @@ void Http::AsyncTorrentSender::receivePiece(const int index, const QByteArray &d
         return;
     }
 
+    if (m_elapsed.isValid())
+    {
+        const qint64 now = m_elapsed.elapsed();
+        qCInfo(streamLog) << "ready" << m_requestId << "piece" << index
+                          << "wait_ms" << (now - m_waitStart) << "elapsed_ms" << now
+                          << "queued_bytes" << m_socket->bytesToWrite();
+    }
     m_data = data;
     writeData();
 }
@@ -216,6 +238,9 @@ void Http::AsyncTorrentSender::writeData()
         return;
     }
 
+    if (m_elapsed.isValid() && (m_bytesWritten == 0))
+        qCInfo(streamLog) << "first_write" << m_requestId << "elapsed_ms" << m_elapsed.elapsed();
+    m_bytesWritten += count;
     m_position += count;
     m_timer.start();
     if (m_position == m_end)
@@ -236,6 +261,9 @@ void Http::AsyncTorrentSender::sendError(const int code, const QString &text)
 {
     if (m_done)
         return;
+    if (m_elapsed.isValid())
+        qCInfo(streamLog) << "error" << m_requestId << "code" << code << "piece" << m_current;
+
     // Once a response is in flight, a second HTTP status would corrupt the media.
     if (m_started)
     {
@@ -266,6 +294,11 @@ void Http::AsyncTorrentSender::complete(const bool success)
 
     m_done = true;
     m_timer.stop();
+    if (m_elapsed.isValid())
+    {
+        qCInfo(streamLog) << "end" << m_requestId << "elapsed_ms" << m_elapsed.elapsed()
+                          << "bytes_written" << m_bytesWritten << "complete" << (success && (m_position == m_end));
+    }
     releaseWindow();
     deleteLater();
     if (success)
