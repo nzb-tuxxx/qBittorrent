@@ -227,3 +227,10 @@ jobs:
         with:
           name: qBittorrent-CI_Ubuntu-x64_${{ matrix.qbt_gui }}_libtorrent-${{ matrix.libtorrent.version }}_Qt-${{ matrix.qt_version }}
           path: upload
+
+      - name: Test torrent streaming with two local peers
+        if: matrix.qbt_gui == 'GUI=OFF' && matrix.libtorrent.version == '2.1.3'
+        timeout-minutes: 3
+        run: |
+          ./upload/qbittorrent-CI_Ubuntu_x86_64.AppImage --appimage-extract >/dev/null
+          bash .github/workflows/helper/test-streaming.sh squashfs-root/AppRun
