@@ -311,6 +311,7 @@ namespace BitTorrent
         virtual void releaseStreamPiece(int index) = 0;
 
     signals:
+        void streamInvalidated();
         void streamPieceReady(int index, const QByteArray &data);
     };
 }

@@ -64,6 +64,7 @@ Http::AsyncTorrentSender::AsyncTorrentSender(BitTorrent::Torrent *torrent, const
     connect(socket, &QAbstractSocket::bytesWritten, this, &AsyncTorrentSender::writeData);
     connect(socket, &QAbstractSocket::disconnected, this, [this] { complete(false); });
     connect(torrent, &QObject::destroyed, this, [this] { complete(false); });
+    connect(torrent, &BitTorrent::Torrent::streamInvalidated, this, [this] { sendError(409, u"Conflict"_s); });
     connect(torrent, &BitTorrent::Torrent::streamPieceReady, this, &AsyncTorrentSender::receivePiece);
 }
 

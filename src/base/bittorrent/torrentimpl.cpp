@@ -1744,6 +1744,7 @@ void TorrentImpl::forceRecheck()
     if (!hasMetadata())
         return;
 
+    emit streamInvalidated();
     const lt::queue_position_t queuePos = m_nativeHandle.queue_position();
 
     m_nativeHandle.force_recheck();
@@ -1804,6 +1805,7 @@ void TorrentImpl::setFirstLastPiecePriority(const bool enabled)
     if (m_hasFirstLastPiecePriority == enabled)
         return;
 
+    emit streamInvalidated();
     m_hasFirstLastPiecePriority = enabled;
     if (hasMetadata())
         applyFirstLastPiecePriority(enabled);
@@ -2046,6 +2048,7 @@ void TorrentImpl::reload()
 
         const auto queuePos = m_nativeHandle.queue_position();
 
+        emit streamInvalidated();
         m_nativeHandle = m_session->reloadTorrent(m_nativeHandle, std::move(p));
         m_nativeStatus = static_cast<ExtensionData *>(m_nativeHandle.userdata())->status;
 
@@ -2074,6 +2077,7 @@ void TorrentImpl::reload()
 
 void TorrentImpl::stop()
 {
+    emit streamInvalidated();
     if (!m_isStopped)
     {
         m_stopCondition = StopCondition::None;
@@ -3187,6 +3191,7 @@ void TorrentImpl::prioritizeFiles(const QList<DownloadPriority> &priorities)
         nativePriorities[LT::toUnderlyingType(nativeIndexes[i])] = LT::toNative(priorities[i]);
 
     qDebug() << Q_FUNC_INFO << "Changing files priorities...";
+    emit streamInvalidated();
     m_nativeHandle.prioritize_files(nativePriorities);
 
     m_filePriorities = priorities;
