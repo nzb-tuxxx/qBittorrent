@@ -2688,6 +2688,7 @@ void TorrentImpl::readStreamPiece(const int index)
 
     // Promote a prefetched piece only when a reader needs the actual bytes.
     it->pending = true;
+    it->delivered = false;
     m_nativeHandle.set_piece_deadline(lt::piece_index_t {index}, 0, lt::torrent_handle::alert_when_available);
 }
 
@@ -2698,8 +2699,11 @@ void TorrentImpl::releaseStreamPiece(const int index)
         return;
 
     const auto priority = it->priority;
+    const bool delivered = it->delivered;
     m_streamPieces.erase(it);
-    if (!m_nativeHandle.is_valid())
+    // A verified read already retired its deadline. Avoid a synchronous
+    // round trip to the libtorrent thread on every successful HTTP write.
+    if (delivered || !m_nativeHandle.is_valid())
         return;
 
     const lt::piece_index_t piece {index};
@@ -2720,6 +2724,7 @@ void TorrentImpl::handleStreamPiece(const int index, const char *data, const int
     // copy between all readers, including readers stalled on socket writes.
     const QByteArray bytes = (data && (size == m_torrentInfo.pieceLength(index)))
             ? QByteArray(data, size) : QByteArray();
+    it->delivered = !bytes.isEmpty();
     emit streamPieceReady(index, bytes);
 }
 

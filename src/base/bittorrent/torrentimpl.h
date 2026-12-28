@@ -339,6 +339,7 @@ namespace BitTorrent
         {
             int users = 0;
             bool pending = false;
+            bool delivered = false;
             lt::download_priority_t priority = lt::default_priority;
         };
         QHash<int, StreamPiece> m_streamPieces;

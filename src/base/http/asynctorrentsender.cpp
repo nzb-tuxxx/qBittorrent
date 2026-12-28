@@ -47,7 +47,9 @@ using namespace Qt::StringLiterals;
 namespace
 {
     constexpr qint64 MAX_BUFFER_SIZE = 1024 * 1024;
-    constexpr int WINDOW_PIECES = 5;
+    constexpr int WINDOW_BYTES = 4 * 1024 * 1024;
+    constexpr int MAX_WINDOW_PIECES = 32;
+    constexpr int DEADLINE_SPAN_MS = 720;
     constexpr int STALL_TIMEOUT = 60000;
 }
 
@@ -127,6 +129,9 @@ void Http::AsyncTorrentSender::run(const Request &request, HeaderMap headers)
 
     // Use torrent-relative offsets, including padding and shared boundary pieces.
     m_pieceLength = info.pieceLength();
+    // Bound the number of outstanding deadlines for small pieces. For large
+    // pieces, keep at least the next one in flight while sending the current one.
+    m_windowSize = std::clamp(WINDOW_BYTES / m_pieceLength, 2, MAX_WINDOW_PIECES);
     m_position = info.fileOffset(m_fileIndex) + start;
     m_end = info.fileOffset(m_fileIndex) + end;
     m_current = static_cast<int>(m_position / m_pieceLength);
@@ -143,22 +148,30 @@ void Http::AsyncTorrentSender::requestPiece()
         return;
     }
 
-    // Only the current piece is read into memory. Keep the others on disk.
-    while (((m_windowEnd - m_current) < WINDOW_PIECES)
+    if (m_current == m_windowEnd)
+    {
+        if (!m_torrent->acquireStreamPiece(m_current, 0))
+        {
+            sendError(409, u"Conflict"_s);
+            return;
+        }
+        ++m_windowEnd;
+    }
+
+    // Submit the blocking read before speculative work, including on seeks.
+    m_timer.start();
+    m_torrent->readStreamPiece(m_current);
+
+    // Keep the entire window inside libtorrent's one-second scheduling
+    // horizon. Prefetch only schedules downloads, not reads into memory.
+    while (((m_windowEnd - m_current) < m_windowSize)
         && ((static_cast<qint64>(m_windowEnd) * m_pieceLength) < m_end))
     {
-        if (!m_torrent->acquireStreamPiece(m_windowEnd, (m_windowEnd - m_current) * 500))
+        const int deadline = ((m_windowEnd - m_current) * DEADLINE_SPAN_MS) / m_windowSize;
+        if (!m_torrent->acquireStreamPiece(m_windowEnd, deadline))
             break;
         ++m_windowEnd;
     }
-    if (m_current == m_windowEnd)
-    {
-        sendError(409, u"Conflict"_s);
-        return;
-    }
-
-    m_timer.start();
-    m_torrent->readStreamPiece(m_current);
 }
 
 void Http::AsyncTorrentSender::receivePiece(const int index, const QByteArray &data)

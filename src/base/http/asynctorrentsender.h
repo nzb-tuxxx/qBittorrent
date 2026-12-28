@@ -78,6 +78,7 @@ namespace Http
         qint64 m_position = 0;
         qint64 m_end = 0;
         int m_pieceLength = 0;
+        int m_windowSize = 0;
         int m_current = 0;
         int m_windowEnd = 0;
         bool m_started = false;
