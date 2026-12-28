@@ -66,19 +66,27 @@ Session\DHTEnabled=false
 Session\LSDEnabled=false
 Session\PeXEnabled=false
 CONFIG
+    # The seed must become ready before its first periodic refresh.
+    if [[ $name == seed ]]; then
+        echo 'Session\RefreshInterval=15000' >> "$name/qBittorrent/config/qBittorrent.conf"
+    fi
     "$binary" --profile="$work/$name" --webui-port="$port" --torrenting-port="$peer_port" \
         --confirm-legal-notice > "$name.log" 2>&1 &
     pids+=("$!")
     curl -fsS --retry 8 --retry-connrefused --retry-delay 1 "$url/app/version"
+    local start_ms
+    start_ms=$(date +%s%3N)
     curl -fsS -F "savepath=$work/$name" -F contentLayout=Original -F stopped=false \
         -F torrents=@demo.torrent "$url/torrents/add"
     for _ in {1..100}; do
-        if curl -fsS "$url/torrents/pieceStates?hash=$hash" | jq -e 'length == 129 and .[0] == 2 and .[128] == 2' >/dev/null &&
-            curl -fsSI "$url/torrents/streamFile?hash=$hash&file=1" >/dev/null; then
+        if curl -fsI "$url/torrents/streamFile?hash=$hash&file=1" >/dev/null &&
+            curl -fsS "$url/torrents/pieceStates?hash=$hash" | jq -e 'length == 129 and .[0] == 2 and .[128] == 2' >/dev/null; then
+            printf '\n%s ready after %d ms\n' "$name" "$(( $(date +%s%3N) - start_ms ))"
             return
         fi
-        sleep 0.2
+        sleep 0.05
     done
+    echo "$name did not become ready for streaming" >&2
     return 1
 }
 

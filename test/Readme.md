@@ -9,7 +9,9 @@ The Ubuntu workflow tests the headless libtorrent 2.1.3 AppImage with two
 loopback peers. The test generates a torrent with a file boundary inside a
 piece, leaves a gap in the middle of the second file and checks that two
 readers get the correct bytes when a peer fills the gap. It also checks
-cancellation, out-of-range responses and the final upload state.
+cancellation, out-of-range responses and the final upload state. The seed
+uses a 15-second refresh interval to check that a pending stream can become
+ready before the next periodic update.
 
 ### Manual playback check
 
@@ -40,8 +42,15 @@ mpv --no-config --cookies=yes --cookies-file="$cookies" --demuxer-readahead-secs
 The endpoint accepts one HTTP byte range per request, including suffix and
 open-ended ranges. GET waits for the first piece before sending 200 or 206.
 A malformed range returns 400 and a range outside the file returns 416.
-Checking torrents and excluded files return 409. A 60-second stall returns
-504 before the headers or closes the connection after streaming starts.
+Checking torrents and excluded files return 409. For an active torrent
+being checked, retry HEAD at 100 ms intervals with a timeout before
+starting mpv. A stream request during checking brings the next status
+update forward once the check has finished. The configured interval
+remains unchanged. HEAD success does not imply that a peer is connected
+or that the first piece is available. Do not retry excluded files.
+
+A 60-second stall returns 504 before the headers or closes the connection
+after streaming starts.
 Retry with a new range at the first unread byte. The endpoint never starts,
 stops or removes a torrent and does not change share limits.
 
