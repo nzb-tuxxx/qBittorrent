@@ -2487,13 +2487,18 @@ void TorrentsController::streamFileAction()
     BitTorrent::Torrent *const torrent = BitTorrent::Session::instance()->getTorrent(id);
     if (!torrent)
         throw APIError(APIErrorType::NotFound, tr("Torrent not found"));
-    if (!torrent->hasMetadata() || torrent->isChecking())
+    if (!torrent->hasMetadata())
         throw APIError(APIErrorType::Conflict, tr("Torrent is not ready"));
 
     bool ok = false;
     const int fileIndex = params()[u"file"_s].toInt(&ok);
     if (!ok || (fileIndex < 0) || (fileIndex >= torrent->filesCount()))
         throw APIError(APIErrorType::BadParams, tr("Invalid file index"));
+    if (torrent->isChecking())
+    {
+        torrent->requestStreamRefresh();
+        throw APIError(APIErrorType::Conflict, tr("Torrent is not ready"));
+    }
     if (torrent->filePriorities().value(fileIndex) == BitTorrent::DownloadPriority::Ignored)
         throw APIError(APIErrorType::Conflict, tr("File is excluded from download"));
 

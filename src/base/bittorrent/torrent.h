@@ -305,6 +305,8 @@ namespace BitTorrent
         void toggleSequentialDownload();
         void toggleFirstLastPiecePriority();
 
+        virtual void requestStreamRefresh() = 0;
+
         // Each stream holds a reference to every piece in its read-ahead window.
         virtual bool acquireStreamPiece(int index, int deadline) = 0;
         virtual void readStreamPiece(int index) = 0;

@@ -2223,8 +2223,10 @@ void TorrentImpl::handleTorrentChecked()
     if (stopCondition() == StopCondition::FilesChecked)
         stop();
 
+    m_checkUpdatePending = true;
     m_statusUpdatedTriggers.enqueue([this]()
     {
+        m_checkUpdatePending = false;
         qDebug("\"%s\" have just finished checking.", qUtf8Printable(name()));
 
         if (!m_hasMissingFiles)
@@ -2252,6 +2254,9 @@ void TorrentImpl::handleTorrentChecked()
 
         m_session->handleTorrentChecked(this);
     });
+
+    if (std::exchange(m_streamWaitingForCheck, false))
+        m_session->expediteStreamRefresh();
 }
 
 void TorrentImpl::handleTorrentFinished()
@@ -2657,6 +2662,19 @@ void TorrentImpl::doRenameFile(const int index, const Path &path, const int fold
 
     m_renamingFiles.enqueue({.index = index, .folderRenameJobID = folderRenameJobID});
     m_nativeHandle.rename_file(nativeIndexes[index], path.toString().toStdString());
+}
+
+void TorrentImpl::requestStreamRefresh()
+{
+    // A stream can arrive either before the checked alert or while its
+    // completion callback is waiting for the next cached status update.
+    if (!isChecking())
+        return;
+
+    if (m_checkUpdatePending)
+        m_session->expediteStreamRefresh();
+    else
+        m_streamWaitingForCheck = true;
 }
 
 bool TorrentImpl::acquireStreamPiece(const int index, const int deadline)

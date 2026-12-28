@@ -647,6 +647,7 @@ SessionImpl::SessionImpl(QObject *parent)
     , m_I2POutboundLengthVariance {BITTORRENT_SESSION_KEY(u"I2P/OutboundLengthVariance"_s), 0, clampValue(-7, 7)}
     , m_torrentContentRemoveOption {BITTORRENT_SESSION_KEY(u"TorrentContentRemoveOption"_s), TorrentContentRemoveOption::Delete}
     , m_startPaused {BITTORRENT_SESSION_KEY(u"StartPaused"_s)}
+    , m_refreshTimer {new QTimer(this)}
     , m_seedingLimitTimer {new QTimer(this)}
     , m_resumeDataTimer {new QTimer(this)}
     , m_ioThread {new QThread}
@@ -683,6 +684,19 @@ SessionImpl::SessionImpl(QObject *parent)
     m_recentErroredTorrentsTimer->setInterval(1s);
     connect(m_recentErroredTorrentsTimer, &QTimer::timeout
         , this, [this]() { m_recentErroredTorrents.clear(); });
+
+    m_refreshTimer->setSingleShot(true);
+    connect(m_refreshTimer, &QTimer::timeout, this, [this]
+    {
+        postTorrentUpdates();
+        m_nativeSession->post_session_stats();
+
+        if (m_torrentsQueueChanged)
+        {
+            m_torrentsQueueChanged = false;
+            m_needSaveTorrentsQueue = true;
+        }
+    });
 
     m_seedingLimitTimer->setInterval(10s);
     connect(m_seedingLimitTimer, &QTimer::timeout, this, [this]
@@ -6189,22 +6203,20 @@ const CacheStatus &SessionImpl::cacheStatus() const
     return m_cacheStatus;
 }
 
+void SessionImpl::expediteStreamRefresh()
+{
+    // Advance the existing paired status/statistics request once. Never
+    // postpone an earlier refresh or start a second refresh sequence.
+    constexpr int delayMs = 50;
+    if (m_refreshTimer->remainingTime() > delayMs)
+        m_refreshTimer->start(delayMs);
+}
+
 void SessionImpl::enqueueRefresh()
 {
     Q_ASSERT(!m_refreshEnqueued);
 
-    QTimer::singleShot(refreshInterval(), Qt::CoarseTimer, this, [this]
-    {
-        postTorrentUpdates();
-        m_nativeSession->post_session_stats();
-
-        if (m_torrentsQueueChanged)
-        {
-            m_torrentsQueueChanged = false;
-            m_needSaveTorrentsQueue = true;
-        }
-    });
-
+    m_refreshTimer->start(refreshInterval());
     m_refreshEnqueued = true;
 }
 

@@ -256,6 +256,7 @@ namespace BitTorrent
         bool needSaveResumeData() const;
 
         // Session interface
+        void requestStreamRefresh() override;
         bool acquireStreamPiece(int index, int deadline) override;
         void readStreamPiece(int index) override;
         void releaseStreamPiece(int index) override;
@@ -374,6 +375,8 @@ namespace BitTorrent
         int m_nextFolderRenameJobID = 0;
 
         QQueue<EventTrigger> m_statusUpdatedTriggers;
+        bool m_checkUpdatePending = false;
+        bool m_streamWaitingForCheck = false;
 
         MaintenanceJob m_maintenanceJob = MaintenanceJob::None;
 

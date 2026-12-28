@@ -499,6 +499,7 @@ namespace BitTorrent
         void handleTorrentStopped(TorrentImpl *torrent);
         void handleTorrentStarted(TorrentImpl *torrent);
         void handleTorrentChecked(TorrentImpl *torrent);
+        void expediteStreamRefresh();
         void handleTorrentFinished(TorrentImpl *torrent);
         void handleTorrentTrackersAdded(TorrentImpl *torrent, const QList<TrackerEntry> &newTrackers);
         void handleTorrentTrackersRemoved(TorrentImpl *torrent, const QStringList &deletedTrackers);
@@ -865,6 +866,7 @@ namespace BitTorrent
         bool m_torrentsQueueChanged = false;
         bool m_needSaveTorrentsQueue = false;
         bool m_refreshEnqueued = false;
+        QTimer *m_refreshTimer = nullptr;
         QTimer *m_seedingLimitTimer = nullptr;
         QTimer *m_resumeDataTimer = nullptr;
         // IP filtering
