@@ -58,6 +58,7 @@ add_library(qbt_base STATIC
     freediskspacechecker.h
     global.h
     http/asyncfilesender.h
+    http/asynctorrentsender.h
     http/connection.h
     http/constants.h
     http/environment.h
@@ -176,6 +177,7 @@ add_library(qbt_base STATIC
     exceptions.cpp
     freediskspacechecker.cpp
     http/asyncfilesender.cpp
+    http/asynctorrentsender.cpp
     http/connection.cpp
     http/httperror.cpp
     http/rangerequest.cpp

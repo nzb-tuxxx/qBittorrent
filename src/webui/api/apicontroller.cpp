@@ -107,6 +107,11 @@ void APIController::setResult(const QByteArray &result, const QString &mimeType,
     m_result = RegularAPIResult {.data = result, .mimeType = mimeType, .filename = filename};
 }
 
+void APIController::setResult(const StreamTorrentAPIResult &stream)
+{
+    m_result = stream;
+}
+
 void APIController::setResult(const Path &filePath)
 {
     m_result = StreamFileAPIResult {.filePath = filePath};

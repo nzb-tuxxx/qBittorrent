@@ -34,6 +34,11 @@
 #include "headermap.h"
 #include "response.h"
 
+namespace BitTorrent
+{
+    class Torrent;
+}
+
 namespace Http
 {
     class ResponseWriter : public QObject
@@ -51,6 +56,7 @@ namespace Http
         // Allow to stream file using separate IO thread for reading.
         // Support Range requests.
         virtual void streamFile(const Path &filePath, const HeaderMap &headers) = 0;
+        virtual void streamTorrent(BitTorrent::Torrent *torrent, int fileIndex, const HeaderMap &headers) = 0;
 
         virtual bool isFinished() const = 0;
 

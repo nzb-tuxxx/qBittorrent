@@ -32,6 +32,7 @@
 
 #include "base/path.h"
 #include "asyncfilesender.h"
+#include "asynctorrentsender.h"
 #include "responseserialization.h"
 
 Http::ResponseWriterImpl::ResponseWriterImpl(QAbstractSocket *socket, QObject *parent)
@@ -97,6 +98,19 @@ void Http::ResponseWriterImpl::streamFile(const Path &filePath, const HeaderMap 
 
     m_state = State::Running;
     m_asyncFileSender->run();
+}
+
+void Http::ResponseWriterImpl::streamTorrent(BitTorrent::Torrent *torrent, const int fileIndex, const HeaderMap &headers)
+{
+    Q_ASSERT(m_state == State::Ready);
+    if (m_state != State::Ready) [[unlikely]]
+        return;
+
+    auto *sender = new AsyncTorrentSender(torrent, fileIndex, m_socket, this);
+    connect(sender, &AsyncTorrentSender::finished, this, &ResponseWriterImpl::finish);
+    connect(sender, &AsyncTorrentSender::failed, this, &ResponseWriterImpl::fail);
+    m_state = State::Running;
+    sender->run(m_request, headers);
 }
 
 bool Http::ResponseWriterImpl::isFinished() const

@@ -68,6 +68,7 @@ namespace Http
         // Allow to stream file using separate IO thread for reading.
         // Support Range requests.
         void streamFile(const Path &filePath, const HeaderMap &headers) override;
+        void streamTorrent(BitTorrent::Torrent *torrent, int fileIndex, const HeaderMap &headers) override;
 
         bool isFinished() const override;
         State state() const;

@@ -56,7 +56,18 @@ struct StreamFileAPIResult
     Path filePath;
 };
 
-using APIResult = std::variant<RegularAPIResult, StreamFileAPIResult>;
+namespace BitTorrent
+{
+    class Torrent;
+}
+
+struct StreamTorrentAPIResult
+{
+    BitTorrent::Torrent *torrent;
+    int fileIndex;
+};
+
+using APIResult = std::variant<RegularAPIResult, StreamFileAPIResult, StreamTorrentAPIResult>;
 
 class APIController : public ApplicationComponent<QObject>
 {
@@ -78,6 +89,7 @@ protected:
     void setResult(const QJsonObject &result);
     void setResult(const QByteArray &result, const QString &mimeType = {}, const QString &filename = {});
     void setResult(const Path &filePath);
+    void setResult(const StreamTorrentAPIResult &stream);
 
     void setStatus(APIStatus status);
 

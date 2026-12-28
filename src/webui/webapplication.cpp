@@ -398,6 +398,12 @@ void WebApplication::processAPIRequest(const QString &endpoint, const Http::Head
     try
     {
         const APIResult apiResult = controller->run(action, params, request().files);
+        if (const auto *stream = std::get_if<StreamTorrentAPIResult>(&apiResult))
+        {
+            responseWriter.streamTorrent(stream->torrent, stream->fileIndex, commonHeaders);
+            return;
+        }
+
         if (std::holds_alternative<StreamFileAPIResult>(apiResult))
         {
             const auto result = std::get<StreamFileAPIResult>(apiResult);
